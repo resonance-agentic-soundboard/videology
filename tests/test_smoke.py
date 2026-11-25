@@ -97,7 +97,20 @@ class TestVideologyExtractorHelpers(unittest.TestCase):
 @unittest.skipUnless(HAS_FASTAPI, "fastapi is required to verify HTTP route parity")
 class TestVideologyRoutes(unittest.TestCase):
     def test_expected_routes_registered(self) -> None:
-        import app as videology_entry
+        added_uvicorn_stub = False
+        if importlib.util.find_spec("uvicorn") is None and "uvicorn" not in sys.modules:
+            sys.modules["uvicorn"] = types.SimpleNamespace(run=lambda *a, **kw: None)
+            added_uvicorn_stub = True
+        try:
+            app_path = MODULE_ROOT / "app.py"
+            spec = importlib.util.spec_from_file_location("_videology_entry", app_path)
+            if spec is None or spec.loader is None:
+                self.fail(f"Could not load videology entrypoint at {app_path}")
+            videology_entry = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(videology_entry)
+        finally:
+            if added_uvicorn_stub:
+                sys.modules.pop("uvicorn", None)
 
         paths = {getattr(r, "path", None) for r in videology_entry.app.routes}
         expected = {
@@ -111,7 +124,10 @@ class TestVideologyRoutes(unittest.TestCase):
             "/api/logs",
             "/api/logs/stream",
         }
-        self.assertTrue(expected.issubset(paths), f"Missing routes: {expected - paths}")
+        self.assertTrue(
+            expected.issubset(paths),
+            f"Missing routes from {app_path}: {expected - paths} (found={sorted(p for p in paths if p)})",
+        )
 
 
 if __name__ == "__main__":
