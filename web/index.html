@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Videology — Media Extraction & Canonical Cache (:8445)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/resonance-bridge.js"></script>
+</head>
+<body>
+  <!-- Hardware Header -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>VIDEOLOGY</h1>
+        <span class="brand-tag">Extraction &amp; slicing Engine</span>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <span id="healthBadge" class="badge ok">Service Live</span>
+        <!-- Compact Glowing Green CACHE Pill Button -->
+        <button id="openCacheModalBtn" class="cache-pill-btn" type="button" title="Open Canonical Media Cache Inspector">
+          <span class="cache-pill-led"></span>
+          <span class="cache-pill-title">CACHE</span>
+          <span id="cacheSummaryBadge" class="cache-pill-count">0 items (0 MB)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Primary Surface: Minimal Extractor Bar & Results -->
+    <div class="card hardware-panel">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        Media Extractor &amp; URL Clipper
+      </div>
+      <span class="card-sub">Extract audio ranges directly via yt-dlp + FFmpeg. Canonical sources are cached by video ID for instant re-slicing.</span>
+
+      <!-- 1. Minimal Extractor Bar: URL input + Probe + Extract buttons -->
+      <div class="minimal-extractor-bar">
+        <div class="url-input-wrap">
+          <label for="urlInput" class="visually-hidden">Target Media URL</label>
+          <input type="text" id="urlInput" placeholder="Enter target YouTube / Media URL (https://www.youtube.com/watch?v=...)" class="url-hardware-input">
+        </div>
+        <div class="extractor-btn-group">
+          <button id="probeBtn" class="btn btn-secondary">Probe Metadata</button>
+          <button id="extractBtn" class="btn btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="extractBtnText">Extract Audio Clip</span>
+          </button>
+        </div>
+      </div>
+      <div id="extractStatus" class="extract-status-text"></div>
+
+      <!-- Probed Video Preview (hidden until probed) -->
+      <div id="probePreview" class="probe-preview" style="display: none;">
+        <img id="probeThumb" class="probe-thumb" src="" alt="Thumbnail">
+        <div class="probe-meta">
+          <div id="probeTitle" class="probe-title">Video Title</div>
+          <div id="probeAuthor" class="probe-author">Channel / Author</div>
+          <div id="probeDuration" class="probe-duration">Duration: 0:00</div>
+        </div>
+      </div>
+
+      <!-- Extraction Result Preview -->
+      <div id="extractResult" style="display: none;" class="extract-result-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 13px; font-weight: 700; color: var(--brand-glow);">Extraction Successful ✓</span>
+            <span id="resultTypeBadge" class="badge ok">MP3 Audio</span>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span id="resultCacheBadge" class="badge">Canonical Hit</span>
+            <a id="resultExportBtn" href="#" class="btn btn-primary" style="padding: 4px 12px; font-size: 11px; text-decoration: none;" download>Export File</a>
+          </div>
+        </div>
+        <audio id="resultAudio" controls style="width: 100%; margin-top: 4px; display: none;"></audio>
+        <video id="resultVideo" controls playsinline style="width: 100%; max-height: 420px; border-radius: var(--radius-sm); background: #000; margin-top: 6px; display: none;"></video>
+      </div>
+
+      <!-- 2. Collapsible Advanced Drawer (Defaults to Collapsed) -->
+      <div class="advanced-drawer-container">
+        <button id="toggleAdvancedBtn" class="advanced-accordion-toggle" type="button" aria-expanded="false">
+          <span style="display: flex; align-items: center; gap: 8px;">
+            <svg class="chevron-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            <span>ADVANCED OPTIONS</span>
+          </span>
+          <span class="advanced-hint">Trim, Resolution, Encoding Bitrate &amp; Format Limits</span>
+        </button>
+
+        <div id="advancedDrawerContent" class="advanced-drawer-content" style="display: none;">
+          <div style="margin-top: 14px; margin-bottom: 12px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;">
+              <input type="checkbox" id="fullDurationCheck" style="accent-color: var(--brand-glow); width: 16px; height: 16px;">
+              <span style="font-size: 13px; font-weight: 600; color: var(--text-main);">Grab Entire Media (Full Duration — bypass clip range)</span>
+            </label>
+          </div>
+
+          <div id="trimInputsRow" class="grid-2">
+            <div class="field">
+              <label for="startSecInput">Start Trim (Seconds)</label>
+              <input type="number" id="startSecInput" min="0" step="0.1" value="0.0">
+            </div>
+            <div class="field">
+              <label for="endSecInput">End Trim (Seconds, max duration enforced)</label>
+              <input type="number" id="endSecInput" min="0.1" step="0.1" placeholder="Leave empty for full or default">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="formatSelect">Output Format</label>
+              <select id="formatSelect">
+                <option value="mp3" selected>MP3 (Universal Audio)</option>
+                <option value="mp4">MP4 (Video + Audio Stream)</option>
+                <option value="wav">WAV (Uncompressed PCM)</option>
+                <option value="ogg">OGG (Opus / Vorbis)</option>
+                <option value="m4a">M4A (AAC Audio)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="resolutionSelect">Video Resolution (MP4)</label>
+              <select id="resolutionSelect">
+                <option value="720p" selected>720p (Default)</option>
+                <option value="1080p">1080p (Full HD)</option>
+                <option value="480p">480p (SD)</option>
+                <option value="360p">360p (Data Saver)</option>
+                <option value="best">Best Available</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="bitrateSelect">Audio Encoding Bitrate</label>
+              <select id="bitrateSelect">
+                <option value="96k">96 kbps (Compact)</option>
+                <option value="128k" selected>128 kbps (Standard Soundboard)</option>
+                <option value="192k">192 kbps (High Fidelity)</option>
+                <option value="256k">256 kbps (Maximum Quality)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Extraction Limits Configuration -->
+          <div style="border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 14px; margin-top: 10px;">
+            <span class="sub-label">SERVICE CONFIGURATION &amp; LIMITS</span>
+            <div class="grid-2" style="margin-top: 10px;">
+              <div class="field">
+                <label for="cfgMaxDuration">Max Allowed Clip Duration (Seconds)</label>
+                <input type="number" id="cfgMaxDuration" min="5" max="300" step="5" value="60">
+              </div>
+              <div class="field">
+                <label for="cfgDefaultBitrate">Default Bitrate</label>
+                <select id="cfgDefaultBitrate">
+                  <option value="96k">96k</option>
+                  <option value="128k" selected>128k</option>
+                  <option value="192k">192k</option>
+                </select>
+              </div>
+            </div>
+            <button id="saveConfigBtn" class="btn" style="margin-top: 4px;">Save Configuration</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Extraction & Service Logs -->
+    <div class="card hardware-panel">
+      <div class="log-card-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            Extraction &amp; Service Logs
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">Request status, yt-dlp download progress, FFmpeg encoding stages, and cache operations. Loads latest snapshot on open; toggle Live to watch jobs in real time.</span>
+        </div>
+        <span id="videologyLogStreamStatus" class="badge">LIVE: OFF</span>
+      </div>
+
+      <div class="log-toolbar">
+        <div class="log-filter-group">
+          <button type="button" class="btn btn-sm active-filter" data-vid-cat="ALL">ALL</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="EXTRACT">EXTRACT</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="YTDLP">YTDLP</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="FFMPEG">FFMPEG</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="PROBE">PROBE</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="CACHE">CACHE</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="SYSTEM">SYSTEM</button>
+          <button type="button" class="btn btn-sm" data-vid-cat="ERROR">ERRORS</button>
+        </div>
+
+        <div class="log-action-group">
+          <input id="videologyLogSearch" type="text" placeholder="Filter log text..." class="log-search-input">
+          <label class="log-check-row"><input id="videologyLogAutoScroll" type="checkbox" checked> Auto-scroll</label>
+          <button id="btnVideologyLiveLogs" type="button" class="btn btn-sm btn-live-toggle" aria-pressed="false" title="Toggle real-time log streaming">
+            <span class="live-dot"></span>
+            <span class="live-label">Live: OFF</span>
+          </button>
+          <button id="btnVideologyRefreshLogs" type="button" class="btn btn-sm" title="Fetch latest log snapshot">Refresh</button>
+          <button id="btnVideologyCopyLogs" type="button" class="btn btn-sm">Copy</button>
+          <button id="btnVideologyClearLogs" type="button" class="btn btn-sm btn-danger">Clear</button>
+        </div>
+      </div>
+
+      <div id="videologyLogFeed" class="terminal-feed"></div>
+    </div>
+  </div>
+
+  <!-- 3. Cache Inspector Slide-Over / Modal (Submerged from Main Page Flow) -->
+  <div id="cacheModal" class="cache-modal-overlay">
+    <div id="cacheModalBackdrop" class="cache-modal-backdrop"></div>
+    <div class="cache-modal-dialog">
+      <div class="cache-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span class="cache-pill-led"></span>
+          <div>
+            <h2 class="cache-modal-title">Canonical Media Cache Inspector</h2>
+            <span class="cache-modal-sub">Canonical video master files and extracted sound clips cached in <code>./data/cache</code></span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="refreshCacheBtn" class="btn" title="Refresh Cache List">Refresh</button>
+          <button id="clearCacheBtn" class="btn btn-danger" title="Clear all cached items">Clear Cache</button>
+          <button id="closeCacheModalBtn" class="modal-close-btn" title="Close Cache Inspector">✕</button>
+        </div>
+      </div>
+
+      <div class="cache-modal-body">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Filename / Sound ID</th>
+                <th>Title / Source</th>
+                <th>Duration</th>
+                <th>Size</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="cacheTableBody">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 24px;">Loading cache items...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
