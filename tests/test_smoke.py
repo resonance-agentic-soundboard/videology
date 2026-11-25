@@ -94,6 +94,38 @@ class TestVideologyExtractorHelpers(unittest.TestCase):
         self.assertFalse(is_valid_url("ftp://example.com/file"))
 
 
+def _collect_fastapi_route_paths(container, _visited=None) -> set[str]:
+    if _visited is None:
+        _visited = set()
+    obj_id = id(container)
+    if obj_id in _visited:
+        return set()
+    _visited.add(obj_id)
+
+    routes = getattr(container, "routes", None)
+    if routes is None:
+        routes = getattr(getattr(container, "router", None), "routes", None)
+    if routes is None:
+        routes = getattr(getattr(container, "app", None), "routes", None)
+
+    paths: set[str] = set()
+    for route in routes or ():
+        r_path = getattr(route, "path", None)
+        sub_routes = getattr(route, "routes", None)
+        if sub_routes is None:
+            sub_routes = getattr(getattr(route, "router", None), "routes", None)
+        if sub_routes is None:
+            sub_routes = getattr(getattr(route, "app", None), "routes", None)
+
+        if sub_routes is not None:
+            prefix = r_path if (r_path and r_path != "/") else ""
+            for sub_path in _collect_fastapi_route_paths(route, _visited):
+                paths.add(f"{prefix}{sub_path}" if sub_path.startswith("/") else sub_path)
+        if r_path:
+            paths.add(r_path)
+    return paths
+
+
 @unittest.skipUnless(HAS_FASTAPI, "fastapi is required to verify HTTP route parity")
 class TestVideologyRoutes(unittest.TestCase):
     def test_expected_routes_registered(self) -> None:
@@ -112,7 +144,9 @@ class TestVideologyRoutes(unittest.TestCase):
             if added_uvicorn_stub:
                 sys.modules.pop("uvicorn", None)
 
-        paths = {getattr(r, "path", None) for r in videology_entry.app.routes}
+        paths = _collect_fastapi_route_paths(videology_entry.app)
+        openapi_paths = set((videology_entry.app.openapi().get("paths") or {}).keys())
+        all_paths = paths | openapi_paths
         expected = {
             "/api/health",
             "/api/probe",
@@ -125,8 +159,8 @@ class TestVideologyRoutes(unittest.TestCase):
             "/api/logs/stream",
         }
         self.assertTrue(
-            expected.issubset(paths),
-            f"Missing routes from {app_path}: {expected - paths} (found={sorted(p for p in paths if p)})",
+            expected.issubset(all_paths),
+            f"Missing routes from {app_path}: {expected - all_paths} (found={sorted(p for p in all_paths if p)})",
         )
 
 
